@@ -4,6 +4,7 @@ import {
   AlignLeft, AlignCenter, AlignRight, Quote, Code, Sun, Moon, Sparkles, Info 
 } from 'lucide-react';
 import { glossaryTerms, detectKeyTerms } from '../data/glossary';
+import { getGlossaryTerms } from '../utils/aiGlossary';
 import './RichTextEditor.css';
 
 const RichTextEditor = ({ content, onChange, isDark, disabled = false }) => {
@@ -14,6 +15,9 @@ const RichTextEditor = ({ content, onChange, isDark, disabled = false }) => {
   const [hasEdited, setHasEdited] = useState(false);
   const [hoveredTermInfo, setHoveredTermInfo] = useState(null);
   const [isFocused, setIsFocused] = useState(false);
+  const [aiGlossaryTerms, setAIGlossaryTerms] = useState([]);
+  const [aiLoading, setAILoading] = useState(false);
+  const [aiError, setAIError] = useState(null);
 
   const saveSelection = useCallback(() => {
     const sel = window.getSelection();
@@ -117,21 +121,29 @@ const RichTextEditor = ({ content, onChange, isDark, disabled = false }) => {
 
   const handleMouseOver = (e) => {
     const term = e.target.getAttribute('data-term');
+    const aiTerm = e.target.getAttribute('data-ai-term');
     if (term) {
-      // Position popup next to cursor
       setPopupPosition({ x: e.clientX + 15, y: e.clientY - 10 });
       setHoveredTerm(term.toLowerCase());
-      
-      // Get term information
       const isGlossaryTerm = glossaryTerms[term.toLowerCase()];
       const termInfo = {
         term: term,
         isGlossaryTerm: isGlossaryTerm,
         definition: isGlossaryTerm ? glossaryTerms[term.toLowerCase()] : null,
-        // Add basic information for non-glossary terms
         basicInfo: !isGlossaryTerm ? getBasicTermInfo(term) : null
       };
       setHoveredTermInfo(termInfo);
+    } else if (aiTerm) {
+      setPopupPosition({ x: e.clientX + 15, y: e.clientY - 10 });
+      const found = aiGlossaryTerms?.find(t => t.term.toLowerCase() === aiTerm.toLowerCase());
+      if (found) {
+        setHoveredTerm(aiTerm);
+        setHoveredTermInfo({
+          term: aiTerm,
+          isGlossaryTerm: true,
+          definition: found.definition
+        });
+      }
     }
   };
 
@@ -283,6 +295,39 @@ const RichTextEditor = ({ content, onChange, isDark, disabled = false }) => {
     }
   }, [hasEdited, content]);
 
+  const handleAIGlossary = async () => {
+    setAILoading(true);
+    setAIError(null);
+    try {
+      if (!editorRef.current?.textContent?.trim()) {
+        setAIError('Please enter some text before generating glossary terms.');
+        return;
+      }
+      const html = editorRef.current.innerHTML;
+      const textContent = editorRef.current.textContent || '';
+      console.log('Sending text to AI:', textContent); // Debug log
+      const terms = await getGlossaryTerms(textContent);
+      setAIGlossaryTerms(terms);
+      // Highlight AI terms in editor
+      if (terms && terms.length > 0) {
+        let newHtml = html;
+        // Remove previous highlights
+        newHtml = newHtml.replace(/<span class="ai-glossary-term"[^>]*>(.*?)<\/span>/gi, '$1');
+        terms.forEach(({ term }) => {
+          const regex = new RegExp(`\\b(${term.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\$&')})\\b`, 'gi');
+          newHtml = newHtml.replace(regex, (match) => {
+            return `<span class=\"ai-glossary-term\" data-ai-term=\"${match}\" style=\"background-color: #ffe066; cursor: help; border-bottom: 1px dashed #f59e42; padding: 0 2px; border-radius: 2px;\">${match}</span>`;
+          });
+        });
+        editorRef.current.innerHTML = newHtml;
+      }
+    } catch (err) {
+      console.error('AI Glossary error:', err); // Debug log
+      setAIError(err.message || 'Failed to fetch glossary terms. Check your API key and network.');
+    }
+    setAILoading(false);
+  };
+
   const toolbarButtons = [
     { command: 'bold', icon: Bold, title: 'Bold' },
     { command: 'italic', icon: Italic, title: 'Italic' },
@@ -376,7 +421,28 @@ const RichTextEditor = ({ content, onChange, isDark, disabled = false }) => {
             </button>
           ))}
         </div>
+        
+        {/* AI Glossary Button */}
+        <div className="toolbar-group">
+          <button
+            onClick={handleAIGlossary}
+            className="toolbar-button text-purple-600 dark:text-purple-300 hover:bg-purple-100 dark:hover:bg-purple-900 hover:text-purple-800 dark:hover:text-purple-100"
+            title="AI Glossary Highlight"
+            disabled={aiLoading || disabled}
+          >
+            <Sparkles size={16} /> AI Glossary
+          </button>
+        </div>
       </div>
+
+      {/* API Key Guidance */}
+      <div className="api-key-guidance text-xs text-gray-500 dark:text-gray-400 mt-2 mb-2">
+        <strong>To use AI glossary:</strong> Get your OpenAI API key from <a href="https://platform.openai.com/account/api-keys" target="_blank" rel="noopener noreferrer" className="underline text-blue-600 dark:text-blue-400">OpenAI</a> and set it in a <code>.env</code> file as <code>REACT_APP_OPENAI_API_KEY=your_key_here</code>. Restart your app after setting the key.<br />
+        <span className="text-yellow-600 dark:text-yellow-400">Each click uses one API request. Use wisely!</span>
+      </div>
+      
+      {/* Error Message */}
+      {aiError && <div className="text-red-600 dark:text-red-400 text-xs mb-2">{aiError}</div>}
 
       {/* Editor */}
       <div

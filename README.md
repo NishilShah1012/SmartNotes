@@ -42,8 +42,8 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 
 ## Author
 
-Moxesh Mehta
-- Portfolio: https://portfolio-moxesh.netlify.app/
+Nishil Shah
+- Portfolio: https://nishil-shah-portfoliio-3q0d.onrender.com/
 
 ## Academic Integrity
 
@@ -102,3 +102,6 @@ This is a personal project and is not accepting contributions at this time.
 - Vite team for the build tool
 - Tailwind CSS for the styling framework
 - All other open-source contributors whose work made this possible
+
+  ## See the Demo
+  https://smart-notes-red.vercel.app/
